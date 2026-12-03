@@ -559,8 +559,8 @@ function researchCard(next,again){
    <label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-weight:700"><input type="checkbox" id="rsOk" style="width:22px;height:22px;flex:none;margin-top:1px"${cur===true?' checked':''}><span>I am 18 or older and agree that my anonymous game data (answers, score, training level) may be used in research.</span></label>
    <div class="cta"><button class="btn" id="rsYes" disabled>Agree</button><button class="btn ghost" id="rsNo">No thanks</button></div></section>`;
   const ok=$('#rsOk'),yes=$('#rsYes');const sync=()=>{yes.disabled=!ok.checked;yes.style.opacity=ok.checked?'':'.5'};sync();ok.onchange=sync;
-  yes.onclick=()=>{if(!ok.checked)return;store.set('research:consent',true);levelCard(next)};
-  $('#rsNo').onclick=()=>{store.set('research:consent',false);try{localStorage.removeItem('widenet:research:level')}catch(e){}next()}}
+  yes.onclick=()=>{if(!ok.checked)return;store.set('research:at',Date.now());store.set('research:consent',true);levelCard(next)};
+  $('#rsNo').onclick=()=>{store.set('research:at',Date.now());store.set('research:consent',false);try{localStorage.removeItem('widenet:research:level')}catch(e){}next()}}
 function levelCard(next){
   app.innerHTML=`<section class="panel"><h2>One more question</h2><p class="sub">What is your training level? This is optional.</p>
    <div class="fbk" id="lv" style="margin-top:12px">${LEVELS.map(l=>`<button data-l="${esc(l)}"${RS.level()===l?' class="on"':''}>${esc(l)}</button>`).join('')}</div>
@@ -568,7 +568,13 @@ function levelCard(next){
   app.querySelectorAll('#lv button').forEach(b=>b.onclick=()=>{store.set('research:level',b.dataset.l);next()});
   $('#lvSkip').onclick=next}
 /* the extra fields, only ever added when consent is true */
-function researchFields(R){return {research_consent:true,training_level:RS.level(),uncredited:(R.typedMiss||[]).slice(0,200).map(x=>String(x).slice(0,200)),catch_times:(R.catches||[]).slice(0,400),content_version:CONTENT_VERSION}}
+/* solo or group, asked at the start of every set for consenting players (his ask, Dec 3, 2026: ALG groups play together and would skew solo data); answer kept 4 hours so a resumed set still carries it */
+function groupCard(next){
+  app.innerHTML=`<section class="panel" style="text-align:center"><h2>Who's playing?</h2><p class="sub">Are you playing on your own right now, or together with a group (like an ALG or study group)?</p>
+   <div class="cta" style="justify-content:center"><button class="btn" id="gpSolo">Just me</button><button class="btn" id="gpGroup">With a group</button></div></section>`;
+  const pick=g=>{store.set('research:group',{g,t:Date.now()});next()};$('#gpSolo').onclick=()=>pick(false);$('#gpGroup').onclick=()=>pick(true)}
+const groupNow=()=>{const x=store.get('research:group',null);return x&&Date.now()-x.t<4*3600e3?x.g:null};
+function researchFields(R){return {research_consent:true,group_play:groupNow(),training_level:RS.level(),uncredited:(R.typedMiss||[]).slice(0,200).map(x=>String(x).slice(0,200)),catch_times:(R.catches||[]).slice(0,400),content_version:CONTENT_VERSION}}
 /* shared scores and feedback (Supabase project wide-net; the publishable key only allows adding rows and reading totals) */
 const SB='https://cxooszmbqabouhlgtmmk.supabase.co',SBK='sb_publishable_rrvOvF_953x8g--mlIEYIw_dlRi9BUE';
 function pid(){let p=store.get('pid',null);if(!p){p=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16));store.set('pid',p)}return p}
@@ -815,7 +821,7 @@ function finalizeRun(){if(!G||G.practice||store.get('daily:'+WK,null))return;
 function goHome(){if(window._wnLeave&&!window._wnLeave())return;window._wnLeave=null;clearInterval(window._wnTick);
   if(G&&!G.practice&&G.results.length&&G.results.length>=G.list.length)finalizeRun();G=null;home();window.scrollTo(0,0)}
 const dayPeak=()=>{const d=store.get('daily:'+WK,null),r=store.get('run:'+WK,null);return Math.max((d&&d.peak)||0,(r&&r.peak)||0)};
-function play(list,practice){if(RS.on()&&!RS.asked())return researchCard(()=>play(list,practice));G={list,practice,i:0,results:[],peak:practice?dayPeak():0};if(store.get('seenTip',false)){round();return}
+function play(list,practice,gAsked){if(RS.on()&&!RS.asked())return researchCard(()=>play(list,practice));if(RS.consent()&&!gAsked)return groupCard(()=>play(list,practice,true));G={list,practice,i:0,results:[],peak:practice?dayPeak():0};if(store.get('seenTip',false)){round();return}
   app.innerHTML=`<section class="panel" style="text-align:center"><div class="done-title">Welcome aboard! 🦦</div>
    <p class="sub" style="max-width:440px;margin:10px auto 0">I'm Captain Pip. A patient complaint will appear. Type every cause you can think of and press Enter after each one. You have 2 minutes.</p>
    <div class="tally" style="max-width:420px;margin:14px auto 0;text-align:left"><div><span>🕸️ Each net pocket is one class of disease. Fill every pocket for a bonus.</span></div><div><span>🐟 Common causes are small fish. 🦑 Rare ones are deep-sea creatures worth more.</span></div><div><span>🦈 Gold sharks are can't-miss diagnoses: the ones that could kill the patient if you skip them. They're worth extra, and each pocket shows how many are still out there.</span></div><div><span>✅ Every answer you type shows a check if it counted or an ✗ if it didn't.</span></div><div><span>🌊 Each dive goes deeper and the patient gets harder. The Abyss is the toughest complaint of the week.</span></div><div><span>💬 Stuck? I'll point you to an empty pocket.</span></div></div>
@@ -1053,7 +1059,7 @@ function captainsLog(){const c=career(),acct=store.get('sess',null);
   $('#back').onclick=home;if(acct)$('#lo').onclick=()=>{signOut();captainsLog()};else{$('#mk').onclick=()=>authBox('up',captainsLog);$('#si').onclick=()=>authBox('in',captainsLog)}window.scrollTo(0,0)}
 
 /* --- auth over plain fetch: Supabase Auth for email+password, edge function wn-login for username sign-in --- */
-const SYNC_KEYS=['log','best','away','wstats','seenTip'];
+const SYNC_KEYS=['log','best','away','wstats','seenTip','research:consent','research:level','research:at'];
 const jwtSub=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return null}};
 async function authFetch(url,opt){const r=await fetch(url,opt);const t=await r.text();let j={};try{j=t?JSON.parse(t):{}}catch(e){}if(!r.ok){const e=new Error(j.error||j.error_description||j.msg||j.message||('HTTP '+r.status));e.status=r.status;throw e}return j}
 function saveSess(j,username){const s={access_token:j.access_token,refresh_token:j.refresh_token,exp:Date.now()+((j.expires_in||3600)-60)*1000,uid:jwtSub(j.access_token),username};store.set('sess',s);return s}
@@ -1063,6 +1069,8 @@ function snapshot(){const st={};SYNC_KEYS.forEach(k=>{const v=store.get(k,null);
 function mergeState(remote){remote=remote||{};
   const lr=store.get('log',{}),rl=remote.log||{};const log={...rl};Object.entries(lr).forEach(([id,ns])=>{log[id]=[...new Set([...(log[id]||[]),...ns])]});store.set('log',log);
   const bl=store.get('best',{}),br=remote.best||{};const best={...br};Object.entries(bl).forEach(([id,v])=>best[id]=Math.max(best[id]||0,v));store.set('best',best);
+  /* research consent follows the account (his call, Dec 3, 2026): the newer answer wins, so a change on any device carries to the rest */
+  if(remote['research:consent']!=null&&(remote['research:at']||0)>(store.get('research:at',0)||0)){store.set('research:consent',remote['research:consent']);store.set('research:level',remote['research:level']??null);store.set('research:at',remote['research:at'])}
   store.set('away',{...(remote.away||{}),...store.get('away',{})});if(remote.seenTip)store.set('seenTip',true);
   Object.keys(remote).filter(k=>/^daily:w\d+$/.test(k)).forEach(k=>{const loc=store.get(k,null),rm=remote[k];if(!loc||(rm.rounds||[]).length>(loc.rounds||[]).length)store.set(k,rm)});
   const W=weekRecs();let streak=0,prev=-9,best2=0;W.forEach(r=>{streak=r.day===prev+1?streak+1:1;prev=r.day;best2=Math.max(best2,r.rounds.reduce((a,x)=>a+x.total,0))});
