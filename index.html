@@ -618,16 +618,12 @@ function closest(t,keys){
     if(d<best){best=d;hits=new Set([val]);bestKey=k}else if(d===best&&d<=max)hits.add(val)}
   return best<=max&&hits.size===1?{val:[...hits][0],key:bestKey}:null;
 }
-// completion: from 3 letters a prefix that begins exactly one disease name in the whole game; from 4 letters the most
-// commonly taught match (best tier anywhere in the game, then how many complaints list it, then the shortest name).
-// Ranked across the whole game, never this round's list, so a suggestion does not give away an answer.
-let POP=null;const popScore=l=>{if(!POP){POP=new Map();DATA.forEach(cx=>cx.classes.forEach(k=>k.causes.forEach(c=>{const p=POP.get(c.n)||{t:9,n:0};p.t=Math.min(p.t,c.cm?1:c.t);p.n++;POP.set(c.n,p)})))}
-  const p=POP.get(l);return p?p.t*100-p.n:999};
+// completion (raised Dec 3, 2026, his ask): only after 6+ letters that begin exactly one disease name in the whole game,
+// and only once at least half of that name is typed, so the game finishes a word you clearly know rather than hinting
 function completion(t){
-  if(t.length<3)return null;const labels=new Map();
-  for(const v of VOC){if(v.c)continue;for(const s of v.u){if(s.startsWith(t)&&s!==t){labels.set(v.l,{v,len:s.length});break}}}
-  if(!labels.size)return null;if(labels.size===1)return [...labels.values()][0].v;if(t.length<4)return null;
-  return [...labels.entries()].sort((a,b)=>popScore(a[0])-popScore(b[0])||a[1].len-b[1].len)[0][1].v;
+  if(t.length<6)return null;const labels=new Map();
+  for(const v of VOC){if(v.c)continue;for(const s of v.u){if(s.startsWith(t)&&s!==t){labels.set(v.l,{v,s});break}}if(labels.size>1)return null}
+  if(labels.size!==1)return null;const m=[...labels.values()][0];return t.length>=m.s.length/2?m.v:null;
 }
 /* What a typed answer means. Kinds: hit (counts now), family (counts one type), class, already, miss (silent),
    fix (a correction the player must confirm with Enter), none. */
@@ -730,7 +726,7 @@ function how(){
    <li><b>Gold sharks 🦈 are can't-miss diagnoses</b>, the ones that could kill the patient if you skip them. Each is worth ${CM_BONUS} extra, so a common can't-miss cause scores as much as a niche one. Each net pocket shows how many can't-miss causes are still out there.</li>
    <li>Every answer you type shows a <b>✓</b> if it counted or an <b>✗</b> if it didn't.</li>
    <li>Each <b>class</b> of disease you touch (cardiac, pulmonary, hematologic...) adds ${CLASS_BONUS}. Touch every class and get ${ALL_BONUS} more.</li>
-   <li>Only specific diagnoses count; typing a class like "cardiac" scores nothing. Abbreviations and other names work (STEMI, MI and myocardial infarction all count), and so does a name with its words in a different order ("anaphylaxis drug induced"). If your spelling is close, or you have typed the first three or four letters of a name, the game shows what it thinks you mean (the most commonly taught match), keeps updating as you type, and Enter accepts it.</li>
+   <li>Only specific diagnoses count; typing a class like "cardiac" scores nothing. Abbreviations and other names work (STEMI, MI and myocardial infarction all count), and so does a name with its words in a different order ("anaphylaxis drug induced"). If your spelling is close, or you have typed at least half of a long name (6 letters or more) and it fits only one disease, the game shows what it thinks you mean, and Enter accepts it.</li>
    <li><b>Depth:</b> the three complaints run from easiest to hardest, so the Shallows is a warm-up and the Abyss is the toughest patient of the week. Each dive gets one to three shells, measured against that complaint's own common causes.</li>
    <li><b>Rank:</b> your rank is your running point total for the week's set, so it only climbs: ${RANKS.map(r=>r[1]+' '+r[0].toLocaleString()).join(', ')}. Captain Pip earns new gear as your rank climbs, and your boat upgrades as your logbook grows.</li>
    <li><b>How you compare:</b> after each round you see where your score placed among everyone who played that complaint this week, and which causes most of them caught that you missed. Players are anonymous.</li>
