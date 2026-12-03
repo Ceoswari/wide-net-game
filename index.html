@@ -542,13 +542,43 @@ const diffTag=()=>{const z=zoneOf(),l=G.list.length>1?DLBL[z]:PLBL[z];return `<s
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('widenet:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('widenet:'+k,JSON.stringify(v))}catch(e){}}};
+/* research mode: OFF until an IRB approves a study (see research/RESEARCH_MODE.md). With it off, nothing below changes what is sent.
+   DEV is true only in dev.html, where ?research=1 turns it on for testing and &dry=1 logs the scores payload instead of sending it. */
+const RESEARCH_MODE=true; /* turned on Dec 3, 2026 (his call) so consent and training level are asked before IMIG shares the game */
+const DEV=false, CONTENT_VERSION='198b07d6b267';
+const QS=(()=>{try{return location.search}catch(e){return ''}})();
+const RESEARCH=RESEARCH_MODE||(DEV&&/[?&]research=1\b/.test(QS)), DRY=DEV&&/[?&]dry=1\b/.test(QS);
+const LEVELS=['Pre-med','M1','M2','M3','M4','Resident','Attending','Other health professional','Other'];
+/* only two keys are kept on the device: the consent answer and the training level */
+const RS={on:()=>RESEARCH,asked:()=>store.get('research:consent',null)!==null,consent:()=>RESEARCH&&store.get('research:consent',null)===true,level:()=>store.get('research:level',null)};
+function researchCard(next,again){
+  const cur=store.get('research:consent',null);
+  app.innerHTML=`<section class="panel"><h2>A quick note before you play</h2>
+   <p class="sub">Wide Net studies how people build differentials. If you agree, your anonymous game data may be used in research. Research uses only a random player ID and your game data, never your name, username or email. Joining is optional and does not change the game. You can change your answer any time under How scoring works.</p>
+   ${again&&cur!==null?`<p class="sub"><b>Right now you are ${cur?'taking part':'not taking part'}.</b></p>`:''}
+   <label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-weight:700"><input type="checkbox" id="rsOk" style="width:22px;height:22px;flex:none;margin-top:1px"${cur===true?' checked':''}><span>I am 18 or older and agree that my anonymous game data (answers, score, training level) may be used in research.</span></label>
+   <div class="cta"><button class="btn" id="rsYes" disabled>Agree</button><button class="btn ghost" id="rsNo">No thanks</button></div></section>`;
+  const ok=$('#rsOk'),yes=$('#rsYes');const sync=()=>{yes.disabled=!ok.checked;yes.style.opacity=ok.checked?'':'.5'};sync();ok.onchange=sync;
+  yes.onclick=()=>{if(!ok.checked)return;store.set('research:consent',true);levelCard(next)};
+  $('#rsNo').onclick=()=>{store.set('research:consent',false);try{localStorage.removeItem('widenet:research:level')}catch(e){}next()}}
+function levelCard(next){
+  app.innerHTML=`<section class="panel"><h2>One more question</h2><p class="sub">What is your training level? This is optional.</p>
+   <div class="fbk" id="lv" style="margin-top:12px">${LEVELS.map(l=>`<button data-l="${esc(l)}"${RS.level()===l?' class="on"':''}>${esc(l)}</button>`).join('')}</div>
+   <div class="cta"><button class="btn ghost" id="lvSkip">Skip</button></div></section>`;
+  app.querySelectorAll('#lv button').forEach(b=>b.onclick=()=>{store.set('research:level',b.dataset.l);next()});
+  $('#lvSkip').onclick=next}
+/* the extra fields, only ever added when consent is true */
+function researchFields(R){return {research_consent:true,training_level:RS.level(),uncredited:(R.typedMiss||[]).slice(0,200).map(x=>String(x).slice(0,200)),catch_times:(R.catches||[]).slice(0,400),content_version:CONTENT_VERSION}}
 /* shared scores and feedback (Supabase project wide-net; the publishable key only allows adding rows and reading totals) */
 const SB='https://cxooszmbqabouhlgtmmk.supabase.co',SBK='sb_publishable_rrvOvF_953x8g--mlIEYIw_dlRi9BUE';
 function pid(){let p=store.get('pid',null);if(!p){p=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16));store.set('pid',p)}return p}
 async function sb(path,body,prefer){const r=await fetch(SB+'/rest/v1/'+path,{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json',Prefer:prefer||'return=minimal'},body:JSON.stringify(body)});if(!r.ok)throw new Error('HTTP '+r.status);const t=await r.text();return t?JSON.parse(t):null}
 async function compareRound(cx,R,total,practice){
   const found=[...R.found].map(i=>R.causes[i].n);
-  try{await sb('scores',{day:SBDAY,complaint_id:cx.id,player:pid(),total,n_found:found.length,found,daily:!practice,wrong:[...new Set((R.wrong||[]).map(w=>String(w).trim().slice(0,48)).filter(Boolean))].slice(0,60)})/* a repeat of the same complaint on the same day is refused by the unique key; that is fine */}catch(e){}
+  const row={day:SBDAY,complaint_id:cx.id,player:pid(),total,n_found:found.length,found,daily:!practice,wrong:[...new Set((R.wrong||[]).map(w=>String(w).trim().slice(0,48)).filter(Boolean))].slice(0,60)};
+  if(RS.consent())Object.assign(row,researchFields(R));
+  if(DEV)window.__wnLastPayload=row;
+  try{if(DRY)console.log('[wide-net dry run] scores payload',JSON.stringify(row));else await sb('scores',row)/* a repeat of the same complaint on the same day is refused by the unique key; that is fine */}catch(e){}
   return sb('rpc/round_stats2',{p_complaint:cx.id,p_day:practice?null:SBDAY,p_total:total,p_player:pid()},'return=representation')}
 /* plain-language place line; never a bare 0%, and no percent until there are 10 other players */
 function placeLine(st,total,what,when){const o=st.others,ab=st.above,be=st.below;
@@ -747,7 +777,8 @@ function how(){
    <li><b>Home</b> is always at the top. Leaving mid-round ends that round with what you caught, and it still counts.</li>
    <li><b>Bounties</b> are three small goals per dive. They earn a stamp, not points. Your <b>logbook</b> keeps every cause you have ever caught, and you can study the full map of any complaint you've already fished.</li>
   </ul>
-  <div class="cta"><button class="btn" id="back">Back</button></div></section>`;$('#back').onclick=home;
+  ${RS.on()?`<p class="sub"><b>Research:</b> ${RS.consent()?'you are taking part.':'you are not taking part.'} <button class="btn ghost small" id="rsChange">Change</button></p>`:''}
+  <div class="cta"><button class="btn" id="back">Back</button></div></section>`;$('#back').onclick=home;if($('#rsChange'))$('#rsChange').onclick=()=>researchCard(how,true);
 }
 function pick(mode){
   const items=(mode==='study'?released():practicePool()).sort((a,b)=>a.complaint.localeCompare(b.complaint));
@@ -767,7 +798,7 @@ function study(cx){
   ${legend()}<div class="map" id="map">${mapHTML(R)}</div></section>`;
   wireMap();$('#back').onclick=()=>pick('study');$('#all').onclick=()=>$('#map').classList.toggle('showall');
 }
-function startDaily(){let list=DSORT(weekSet(DAYN));const run=store.get('run:'+WK,null);
+function startDaily(){if(RS.on()&&!RS.asked())return researchCard(startDaily);let list=DSORT(weekSet(DAYN));const run=store.get('run:'+WK,null);
   if(run&&run.results&&run.results.length>=list.length){G={list,practice:false,i:list.length-1,results:run.results,peak:run.peak||0};finalizeRun();summary(store.get('daily:'+WK));return}
   if(run&&run.results&&run.results.length){const done=run.results.map(r=>r.id);if(done.some((id,i)=>list[i]&&list[i].id!==id)){const rest=list.filter(c=>!done.includes(c.id));list=done.map(id=>DATA.find(d=>d.id===id)).filter(Boolean).concat(rest)}}
   if(run&&run.results&&run.results.length&&run.results.length<list.length){G={list,practice:false,i:run.results.length,results:run.results,peak:rankOf(run.results.reduce((a,r)=>a+r.score.total,0))};toast('Picking up where you left off');dive(round);return}
@@ -784,7 +815,7 @@ function finalizeRun(){if(!G||G.practice||store.get('daily:'+WK,null))return;
 function goHome(){if(window._wnLeave&&!window._wnLeave())return;window._wnLeave=null;clearInterval(window._wnTick);
   if(G&&!G.practice&&G.results.length&&G.results.length>=G.list.length)finalizeRun();G=null;home();window.scrollTo(0,0)}
 const dayPeak=()=>{const d=store.get('daily:'+WK,null),r=store.get('run:'+WK,null);return Math.max((d&&d.peak)||0,(r&&r.peak)||0)};
-function play(list,practice){G={list,practice,i:0,results:[],peak:practice?dayPeak():0};if(store.get('seenTip',false)){round();return}
+function play(list,practice){if(RS.on()&&!RS.asked())return researchCard(()=>play(list,practice));G={list,practice,i:0,results:[],peak:practice?dayPeak():0};if(store.get('seenTip',false)){round();return}
   app.innerHTML=`<section class="panel" style="text-align:center"><div class="done-title">Welcome aboard! 🦦</div>
    <p class="sub" style="max-width:440px;margin:10px auto 0">I'm Captain Pip. A patient complaint will appear. Type every cause you can think of and press Enter after each one. You have 2 minutes.</p>
    <div class="tally" style="max-width:420px;margin:14px auto 0;text-align:left"><div><span>🕸️ Each net pocket is one class of disease. Fill every pocket for a bonus.</span></div><div><span>🐟 Common causes are small fish. 🦑 Rare ones are deep-sea creatures worth more.</span></div><div><span>🦈 Gold sharks are can't-miss diagnoses: the ones that could kill the patient if you skip them. They're worth extra, and each pocket shows how many are still out there.</span></div><div><span>✅ Every answer you type shows a check if it counted or an ✗ if it didn't.</span></div><div><span>🌊 Each dive goes deeper and the patient gets harder. The Abyss is the toughest complaint of the week.</span></div><div><span>💬 Stuck? I'll point you to an empty pocket.</span></div></div>
@@ -805,7 +836,7 @@ function round(){
   const kd=e=>{if(done||!document.getElementById('pvN')){document.removeEventListener('keydown',kd);return}if(e.key.length===1&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/\S/.test(e.key)){e.preventDefault();document.removeEventListener('keydown',kd);G.first=e.key;fin()}else if(e.key==='Enter'&&performance.now()-t0>500){e.preventDefault();document.removeEventListener('keydown',kd);fin()}};document.addEventListener('keydown',kd);
 }
 function roundGo(){
-  const cx=G.list[G.i], R=prepRound(cx);G.R=R;
+  const cx=G.list[G.i], R=prepRound(cx);G.R=R;if(RS.consent()){R.t0=performance.now();R.catches=[];R.typedMiss=[]}
   let left=SECS;const prior=runTotal();const multi=G.list.length>1;
   app.innerHTML=`<section class="panel round"><div class="rgrid">
     <div class="top"><div><div class="k">${multi?'Round '+(G.i+1)+' of '+G.list.length:'Practice'}</div><div class="complaint" style="margin-top:2px">${esc(cx.complaint)}</div><p class="sub">${esc(cx.stem)}</p></div>
@@ -847,7 +878,7 @@ function roundGo(){
     if(multi){$('#nT').textContent=prior+s.total;const c=$('#totChip');c.classList.remove('bump');void c.offsetWidth;c.classList.add('bump')}}
   function credit(i,note){const c=R.causes[i];
     if(R.found.has(i)){setHint('Already have '+c.n+'.','warn');return}
-    R.found.add(i);const p=document.createElement('span');p.className='pill'+(c.cm?' cmh':c.t===3?' t3':c.t===2?' t2':'');
+    R.found.add(i);if(R.catches)R.catches.push({n:c.n,t:Math.round((performance.now()-R.t0)/100)/10});const p=document.createElement('span');p.className='pill'+(c.cm?' cmh':c.t===3?' t3':c.t===2?' t2':'');
     p.innerHTML=esc(c.n)+`<span class="pts">+${ptsOf(c)}</span>${c.cm?'<span class="cm">★ can\'t miss</span>':''}`;$('#found').prepend(p);
     update();cmLeft();
     const log=store.get('log',{});const L=log[cx.id]||(log[cx.id]=[]);const isNew=!L.includes(c.n);if(isNew){L.push(c.n);store.set('log',log);R.fresh=(R.fresh||0)+1}
@@ -859,7 +890,7 @@ function roundGo(){
   q.addEventListener('keydown',e=>{
     if(over||e.key!=='Enter')return;e.preventDefault();
     const typed=q.value.trim();if(!typed)return;
-    const r=pending||interpret(R,typed);pending=null;fixBox.innerHTML='';q.value='';
+    const r=pending||interpret(R,typed);pending=null;fixBox.innerHTML='';q.value='';const nBefore=R.found.size;
     const okLog=i=>{const c=R.causes[i];logEntry(true,c.n,'+'+ptsOf(c)+(c.cm?' 🦈':''))};
     if(r.kind==='hit'){if(R.found.has(r.i)){logEntry(false,typed,'already have it')}else okLog(r.i);credit(r.i,norm(R.causes[r.i].n)!==norm(typed)?typed+' →':'')}
     else if(r.kind==='family'){R.famUsed[r.fam]=(R.famUsed[r.fam]||0)+1;okLog(r.i);credit(r.i,typed+' →');if(r.more)setHint(hint.textContent+' Type it again for another type.','good')}
@@ -867,6 +898,7 @@ function roundGo(){
     else if(r.kind==='class'){logEntry(false,typed,'a class, name a cause');setHint(r.label+' is a class. Name a specific cause inside it.','warn')}
     else if(r.kind==='already'){logEntry(false,typed,'already have it');setHint('You already have '+r.label+'.','warn')}
     else{R.wrong.push(typed);logEntry(false,typed,"didn't count");quietMiss()}
+    if(R.typedMiss&&R.found.size===nBefore)R.typedMiss.push(typed);
   });
 }
 function legend(){return `<div class="legend"><span><i class="sw" style="background:var(--blue-soft)"></i>You named it</span><span><i class="sw" style="background:#F3F8FD;border-style:dashed"></i>Covered by a cause you named</span><span><i class="sw" style="background:#fff"></i>Missed</span><span><b style="color:var(--gold-d)">★</b> Can't miss</span><span>• common, •• solid, ••• niche</span><span>Tap any cause for why</span></div>`}
