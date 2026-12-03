@@ -942,7 +942,7 @@ function summary(rec){
   const coreOf=r=>r.core||(()=>{const cx=DATA.find(d=>d.id===r.id);return cx?corePts(prepRound(cx)):1})();const dayRank=RANKS[rankOf(tot)][1];const bty=rec.rounds.reduce((a,r)=>a+(r.bounties||0),0),fresh=rec.rounds.reduce((a,r)=>a+(r.fresh||0),0);
   const rows=rec.rounds.map(r=>{const cx=DATA.find(d=>d.id===r.id);const sq='🟦'.repeat(r.kHit)+'⬜'.repeat(Math.max(0,r.nK-r.kHit));return {cx,r,sq}});
   const cells=r=>{const cx=DATA.find(d=>d.id===r.id);if(!cx)return '';const R=prepRound(cx);const best=cx.classes.map(()=>0);(r.found||[]).forEach(i=>{const c=R.causes[i];if(c)best[c.ki]=Math.max(best[c.ki],c.cm?4:c.t)});return best.map(b=>b===4?'🟨':b===3?'🟪':b===2?'🟦':b===1?'🔹':'⬜').join('')};
-  let fleet='';const mkShare=()=>`Wide Net Week ${rec.day} 🎣 ${dayRank}, ${tot} pts${fleet?'\n'+fleet:''}\n`+rec.rounds.map((r,i)=>`${cells(r)} ${r.found.length}🐟${r.sharks?' '+r.sharks+'🦈':''}`).join('\n')+`\nhttps://ceoswari.github.io/wide-net-game/`;
+  let fleet='';const mkShare=()=>`Wide Net Week ${rec.day} 🎣 ${dayRank}, ${tot} pts${fleet?'\n'+fleet:''}\n`+rec.rounds.map((r,i)=>`${cells(r)} ${r.found.length}🐟${r.sharks?' '+r.sharks+'🦈':''}`).join('\n')+`\nhttps://widenet.netlify.app/`;
   const asResults=rec.rounds.map(r=>({score:{total:r.total}}));
   app.innerHTML=`<section class="panel"><div class="k" style="text-align:center">${rec.extra?'Extra rounds':'Week '+rec.day+' final score'}</div>
    <div class="done-title">Back to port! ⚓</div>
