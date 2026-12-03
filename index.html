@@ -559,8 +559,8 @@ function researchCard(next,again){
    <label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-weight:700"><input type="checkbox" id="rsOk" style="width:22px;height:22px;flex:none;margin-top:1px"${cur===true?' checked':''}><span>I am 18 or older and agree that my anonymous game data (answers, score, training level) may be used in research.</span></label>
    <div class="cta"><button class="btn" id="rsYes" disabled>Agree</button><button class="btn ghost" id="rsNo">No thanks</button></div></section>`;
   const ok=$('#rsOk'),yes=$('#rsYes');const sync=()=>{yes.disabled=!ok.checked;yes.style.opacity=ok.checked?'':'.5'};sync();ok.onchange=sync;
-  yes.onclick=()=>{if(!ok.checked)return;store.set('research:at',Date.now());store.set('research:consent',true);levelCard(next)};
-  $('#rsNo').onclick=()=>{store.set('research:at',Date.now());store.set('research:consent',false);try{localStorage.removeItem('widenet:research:level')}catch(e){}next()}}
+  yes.onclick=()=>{if(!ok.checked)return;store.set('research:anon',!store.get('sess',null));store.set('research:at',Date.now());store.set('research:consent',true);levelCard(next)};
+  $('#rsNo').onclick=()=>{store.set('research:anon',!store.get('sess',null));store.set('research:at',Date.now());store.set('research:consent',false);try{localStorage.removeItem('widenet:research:level')}catch(e){}next()}}
 function levelCard(next){
   app.innerHTML=`<section class="panel"><h2>One more question</h2><p class="sub">What is your training level? This is optional.</p>
    <div class="fbk" id="lv" style="margin-top:12px">${LEVELS.map(l=>`<button data-l="${esc(l)}"${RS.level()===l?' class="on"':''}>${esc(l)}</button>`).join('')}</div>
@@ -568,11 +568,7 @@ function levelCard(next){
   app.querySelectorAll('#lv button').forEach(b=>b.onclick=()=>{store.set('research:level',b.dataset.l);next()});
   $('#lvSkip').onclick=next}
 /* the extra fields, only ever added when consent is true */
-/* solo or group, asked at the start of every set for consenting players (his ask, Dec 3, 2026: ALG groups play together and would skew solo data); answer kept 4 hours so a resumed set still carries it */
-function groupCard(next){
-  app.innerHTML=`<section class="panel" style="text-align:center"><h2>Who's playing?</h2><p class="sub">Are you playing on your own right now, or together with a group (like an ALG or study group)?</p>
-   <div class="cta" style="justify-content:center"><button class="btn" id="gpSolo">Just me</button><button class="btn" id="gpGroup">With a group</button></div></section>`;
-  const pick=g=>{store.set('research:group',{g,t:Date.now()});next()};$('#gpSolo').onclick=()=>pick(false);$('#gpGroup').onclick=()=>pick(true)}
+/* solo or group, asked on the cast button of every round for consenting players (his ask, Dec 3, 2026: ALG groups play together and would skew solo data); answer kept 4 hours so a resumed set still carries it */
 const groupNow=()=>{const x=store.get('research:group',null);return x&&Date.now()-x.t<4*3600e3?x.g:null};
 function researchFields(R){return {research_consent:true,group_play:groupNow(),training_level:RS.level(),uncredited:(R.typedMiss||[]).slice(0,200).map(x=>String(x).slice(0,200)),catch_times:(R.catches||[]).slice(0,400),content_version:CONTENT_VERSION}}
 /* shared scores and feedback (Supabase project wide-net; the publishable key only allows adding rows and reading totals) */
@@ -821,7 +817,7 @@ function finalizeRun(){if(!G||G.practice||store.get('daily:'+WK,null))return;
 function goHome(){if(window._wnLeave&&!window._wnLeave())return;window._wnLeave=null;clearInterval(window._wnTick);
   if(G&&!G.practice&&G.results.length&&G.results.length>=G.list.length)finalizeRun();G=null;home();window.scrollTo(0,0)}
 const dayPeak=()=>{const d=store.get('daily:'+WK,null),r=store.get('run:'+WK,null);return Math.max((d&&d.peak)||0,(r&&r.peak)||0)};
-function play(list,practice,gAsked){if(RS.on()&&!RS.asked())return researchCard(()=>play(list,practice));if(RS.consent()&&!gAsked)return groupCard(()=>play(list,practice,true));G={list,practice,i:0,results:[],peak:practice?dayPeak():0};if(store.get('seenTip',false)){round();return}
+function play(list,practice,gAsked){if(RS.on()&&!RS.asked())return researchCard(()=>play(list,practice));G={list,practice,i:0,results:[],peak:practice?dayPeak():0};if(store.get('seenTip',false)){round();return}
   app.innerHTML=`<section class="panel" style="text-align:center"><div class="done-title">Welcome aboard! 🦦</div>
    <p class="sub" style="max-width:440px;margin:10px auto 0">I'm Captain Pip. A patient complaint will appear. Type every cause you can think of and press Enter after each one. You have 2 minutes.</p>
    <div class="tally" style="max-width:420px;margin:14px auto 0;text-align:left"><div><span>🕸️ Each net pocket is one class of disease. Fill every pocket for a bonus.</span></div><div><span>🐟 Common causes are small fish. 🦑 Rare ones are deep-sea creatures worth more.</span></div><div><span>🦈 Gold sharks are can't-miss diagnoses: the ones that could kill the patient if you skip them. They're worth extra, and each pocket shows how many are still out there.</span></div><div><span>✅ Every answer you type shows a check if it counted or an ✗ if it didn't.</span></div><div><span>🌊 Each dive goes deeper and the patient gets harder. The Abyss is the toughest complaint of the week.</span></div><div><span>💬 Stuck? I'll point you to an empty pocket.</span></div></div>
@@ -835,10 +831,12 @@ function round(){
    <div style="margin-top:6px">${diffTag()}</div><div class="complaint" style="margin-top:6px">${esc(cx.complaint)}</div><p class="sub" style="font-size:17px;max-width:520px;margin:8px auto 0">${esc(cx.stem)}</p>
    <div class="k" style="margin-top:14px">The pockets to fill</div><div class="pkleg" style="justify-content:center">${cx.classes.map((k,i)=>{const n=k.causes.filter(c=>c.cm).length;return `<span><b>${i+1}</b>${esc(KN(k.name))}${n?`<em>&nbsp;🦈${n}</em>`:''}</span>`}).join('')}</div>
    <p class="sharkkey" style="text-align:center">🦈 = can't-miss diagnoses in that pocket, the ones that could kill the patient if you skip them.</p>
-   <div class="pvc">Casting in <b id="pvN">5</b></div><div class="cta" style="justify-content:center"><button class="btn big" id="go">Cast now</button></div></section>`;
+   ${RS.consent()?`<div class="pvc" id="pvN">Who's fishing this round?</div><div class="cta" style="justify-content:center"><button class="btn big" id="go">🎣 Just me</button><button class="btn big" id="goG">👥 With a group</button></div>`:`<div class="pvc">Casting in <b id="pvN">5</b></div><div class="cta" style="justify-content:center"><button class="btn big" id="go">Cast now</button></div>`}</section>`;
   const fin=()=>{if(done)return;done=true;clearInterval(t);roundGo()};
-  const t=setInterval(()=>{n--;const e=$('#pvN');if(!e){clearInterval(t);return}if(n<=0){fin();return}e.textContent=n;try{tone(520,.08,'sine',0,.04)}catch(e){}},1000);
-  const t0=performance.now();$('#go').onclick=()=>{if(performance.now()-t0>500)fin()};
+  const ask=RS.consent();/* solo or group rides on the cast button (his ask, Dec 3, 2026); no auto-cast while the choice is on screen */
+  const setG=g=>store.set('research:group',{g,t:Date.now()});
+  const t=ask?0:setInterval(()=>{n--;const e=$('#pvN');if(!e){clearInterval(t);return}if(n<=0){fin();return}e.textContent=n;try{tone(520,.08,'sine',0,.04)}catch(e){}},1000);
+  const t0=performance.now();$('#go').onclick=()=>{if(performance.now()-t0>500){if(ask)setG(false);fin()}};if(ask)$('#goG').onclick=()=>{if(performance.now()-t0>500){setG(true);fin()}};
   const kd=e=>{if(done||!document.getElementById('pvN')){document.removeEventListener('keydown',kd);return}if(e.key.length===1&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/\S/.test(e.key)){e.preventDefault();document.removeEventListener('keydown',kd);G.first=e.key;fin()}else if(e.key==='Enter'&&performance.now()-t0>500){e.preventDefault();document.removeEventListener('keydown',kd);fin()}};document.addEventListener('keydown',kd);
 }
 function roundGo(){
@@ -1070,7 +1068,7 @@ function mergeState(remote){remote=remote||{};
   const lr=store.get('log',{}),rl=remote.log||{};const log={...rl};Object.entries(lr).forEach(([id,ns])=>{log[id]=[...new Set([...(log[id]||[]),...ns])]});store.set('log',log);
   const bl=store.get('best',{}),br=remote.best||{};const best={...br};Object.entries(bl).forEach(([id,v])=>best[id]=Math.max(best[id]||0,v));store.set('best',best);
   /* research consent follows the account (his call, Dec 3, 2026): the newer answer wins, so a change on any device carries to the rest */
-  if(remote['research:consent']!=null&&(remote['research:at']||0)>(store.get('research:at',0)||0)){store.set('research:consent',remote['research:consent']);store.set('research:level',remote['research:level']??null);store.set('research:at',remote['research:at'])}
+  if(remote['research:consent']!=null&&(store.get('research:anon',false)||(remote['research:at']||0)>(store.get('research:at',0)||0))){store.set('research:anon',false);store.set('research:consent',remote['research:consent']);store.set('research:level',remote['research:level']??null);store.set('research:at',remote['research:at'])}
   store.set('away',{...(remote.away||{}),...store.get('away',{})});if(remote.seenTip)store.set('seenTip',true);
   Object.keys(remote).filter(k=>/^daily:w\d+$/.test(k)).forEach(k=>{const loc=store.get(k,null),rm=remote[k];if(!loc||(rm.rounds||[]).length>(loc.rounds||[]).length)store.set(k,rm)});
   const W=weekRecs();let streak=0,prev=-9,best2=0;W.forEach(r=>{streak=r.day===prev+1?streak+1:1;prev=r.day;best2=Math.max(best2,r.rounds.reduce((a,x)=>a+x.total,0))});
@@ -1105,10 +1103,10 @@ function authBox(mode,after){
           const free=await sb('rpc/username_free',{p_username:u},'return=representation');if(free===false)throw new Error('That username is taken. Try another.');
           const j=await authFetch(SB+'/auth/v1/signup',{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify({email:e,password:p,data:{username:u,pid:pid()}})});
           if(!j.access_token){d.remove();toast('Almost there: check your email for a link to confirm the account, then sign in.');return}
-          saveSess(j,u);await pushState();d.remove();acctChip();toast('Account made. Your progress is saved to '+u+'.');(after||home)()}
+          saveSess(j,u);await pushState();d.remove();acctChip();toast('Account made. Your progress is saved to '+u+'.');if(RS.on()&&!RS.asked())researchCard(after||home);else(after||home)()}
         else if(mode==='in'){if(!u||!p)throw new Error('Enter your username and password.');
           const j=await authFetch(SB+'/functions/v1/wn-login',{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
-          saveSess(j,u.includes('@')?'':u);await pullState();d.remove();acctChip();toast('Signed in. Your progress is synced.');(after||home)()}
+          saveSess(j,u.includes('@')?'':u);await pullState();d.remove();acctChip();toast('Signed in. Your progress is synced.');if(RS.on()&&!RS.asked())researchCard(after||home);else(after||home)()}
         else{if(!/^\S+@\S+\.\S+$/.test(e))throw new Error('Enter the email on your account.');
           await authFetch(SB+'/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify({email:e})});
           d.remove();toast('If that email has an account, a reset link is on its way.')}
@@ -1122,6 +1120,8 @@ function recoveryCheck(){const h=new URLSearchParams(location.hash.slice(1));if(
     try{await authFetch(SB+'/auth/v1/user',{method:'PUT',headers:{apikey:SBK,Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({password:p})});
       saveSess({access_token:tok,refresh_token:h.get('refresh_token'),expires_in:+h.get('expires_in')||3600},'');await pullState();d.remove();acctChip();toast('Password saved. You are signed in.');home()}catch(e){x.hidden=false;x.textContent=e.message}}}
 
-document.getElementById('homeBtn').onclick=goHome;acctChip();recoveryCheck();if(store.get('sess',null))pullState().then(acctChip);document.getElementById('brandHome').onclick=goHome;
-home();
+document.getElementById('homeBtn').onclick=goHome;acctChip();recoveryCheck();document.getElementById('brandHome').onclick=goHome;
+/* the research agreement comes up the first time the app opens in a browser (his ask, Dec 3, 2026); a signed-in player whose account already has an answer is not asked */
+if(store.get('sess',null)){home();pullState().then(()=>{acctChip();if(RS.on()&&!RS.asked())researchCard(home)})}
+else if(RS.on()&&!RS.asked())researchCard(home);else home();
 </script>
