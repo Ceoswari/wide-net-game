@@ -744,12 +744,12 @@ function home(){
     <h1 style="margin-top:4px">Cast a wide net</h1>
     <p class="sub">A complaint appears. Type every cause you can think of before the clock runs out. Rare causes reel in more points, gold sharks are can't-miss diagnoses that could kill the patient if you skip them, and every class of disease you touch adds to your haul. Afterward you see the whole differential, organized the way it is taught.</p>
     <div class="cta">${done?`<button class="btn big" id="seeDaily">This week's result</button>`:`<button class="btn big" id="daily">Play this week's three</button>`}</div>${done?`<p class="sub" style="font-weight:700">You've fished this week's set. The next one opens Monday.</p>`:''}
-    <div class="cta sec"><button class="btn ghost small" id="practice">Practice</button>${released().length?'<button class="btn ghost small" id="study">Study past maps</button>':''}<button class="btn ghost small" id="clog">⚓ Captain's log</button><button class="btn ghost small" id="logb">Logbook</button><button class="btn ghost small" id="how">How scoring works</button></div>
+    <div class="cta sec">${practicePool().length?'<button class="btn ghost small" id="practice">Practice</button>':''}${released().length?'<button class="btn ghost small" id="study">Study past maps</button>':''}<button class="btn ghost small" id="clog">⚓ Captain's log</button><button class="btn ghost small" id="logb">Logbook</button><button class="btn ghost small" id="how">How scoring works</button></div>
     ${(()=>{const c=career();return c.played?ladderHTML(c,true):''})()}<p class="statline">${st.played?`<b>${st.played}</b> ${st.played===1?'week':'weeks'} played, <b>${st.streak}</b>-week streak${st.streak>1?' 🔥':''}, best week <b>${st.best}</b> points. `:''}<b>${logN}</b> species in your logbook, fishing from a ${esc(bt[1].toLowerCase())}.</p>
     </div>
   </section>`;
   if(done){$('#seeDaily').onclick=()=>summary(done)}else $('#daily').onclick=startDaily;
-  $('#practice').onclick=()=>pick('practice');if($('#study'))$('#study').onclick=()=>pick('study');$('#logb').onclick=logbook;$('#how').onclick=how;$('#clog').onclick=captainsLog;
+  if($('#practice'))$('#practice').onclick=()=>pick('practice');if($('#study'))$('#study').onclick=()=>pick('study');$('#logb').onclick=logbook;$('#how').onclick=how;$('#clog').onclick=captainsLog;
 }
 function logbook(){const log=store.get('log',{});const items=released().sort((a,b)=>a.complaint.localeCompare(b.complaint));
   const tot=items.reduce((a,c)=>a+c.classes.reduce((s,k)=>s+k.causes.length,0),0),have=Object.values(log).reduce((a,l)=>a+l.length,0);
@@ -763,7 +763,7 @@ function how(){
   app.innerHTML=`<section class="panel"><h2>How scoring works</h2>
   <ul>
    <li><b>One set a week.</b> Every Monday a new set of three complaints opens. Each round is 2 minutes. You get one try at the set, and the three complaints are picked so they don't ask for the same answers.</li>
-   <li><b>Practice</b> any other complaint as often as you like from the home screen. Practice rounds never count toward your weekly score, rank or streak.</li>
+   <li><b>Practice</b> opens once you finish a weekly set: retake any complaint you have already fished, as often as you like. Practice rounds never count toward your weekly score, rank or streak.</li>
    <li><b>Common cause</b> (small fish): ${PTS[1]} points. <b>Solid answer</b> (striped fish): ${PTS[2]}. <b>Niche but real</b> (deep-sea creature): ${PTS[3]}.</li>
    <li><b>Gold sharks 🦈 are can't-miss diagnoses</b>, the ones that could kill the patient if you skip them. Each is worth ${CM_BONUS} extra, so a common can't-miss cause scores as much as a niche one. Each net pocket shows how many can't-miss causes are still out there.</li>
    <li>Every answer you type shows a <b>✓</b> if it counted or an <b>✗</b> if it didn't.</li>
@@ -785,14 +785,14 @@ function how(){
 function pick(mode){
   const items=(mode==='study'?released():practicePool()).sort((a,b)=>a.complaint.localeCompare(b.complaint));
   app.innerHTML=`<section class="panel"><h2>${mode==='study'?'Study a map':'Practice one complaint'}</h2>
-  <p class="sub">${mode==='study'?'Browse the full differential for any complaint you have already fished. This week\'s set opens here after you play it.':'One 2-minute round on any complaint. It never counts toward your weekly score or rank. This week\'s three stay hidden here until you play them.'}</p>
+  <p class="sub">${mode==='study'?'Browse the full differential for any complaint you have already fished. This week\'s set opens here after you play it.':'Retake any complaint from a weekly set you have finished. One 2-minute round; it never counts toward your weekly score or rank.'}</p>
   <div class="cta">${mode==='practice'?'<button class="btn" id="rand">Random complaint</button>':''}<button class="btn ghost" id="back">Back</button></div>
   <div class="list">${items.map(c=>`<button data-id="${c.id}"><b>${esc(c.complaint)}</b><br><small class="k">${c.classes.length} classes, ${c.classes.reduce((s,k)=>s+k.causes.length,0)} causes</small></button>`).join('')}</div></section>`;
   $('#back').onclick=home;
   if($('#rand'))$('#rand').onclick=()=>{const P=practicePool();play([P[Math.floor(Math.random()*P.length)]],true)};
   app.querySelectorAll('.list button').forEach(b=>b.onclick=()=>{const cx=DATA.find(d=>d.id===b.dataset.id);if(mode==='study')study(cx);else play([cx],true)});
 }
-function practicePool(){const wk=store.get('daily:'+WK,null)?new Set():new Set(weekSet(DAYN).map(c=>c.id));return DATA.filter(d=>!wk.has(d.id))}
+function practicePool(){const ids=new Set();weekRecs().forEach(r=>(r.rounds||[]).forEach(x=>ids.add(x.id)));return DATA.filter(d=>ids.has(d.id))}
 function study(cx){
   const R=prepRound(cx);
   app.innerHTML=`<section class="panel"><div class="k">Study</div><div class="complaint" style="margin-top:4px">${esc(cx.complaint)}</div><p class="sub">${esc(cx.stem)}</p>
