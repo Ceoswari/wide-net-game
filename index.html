@@ -615,7 +615,7 @@ function feedbackBox(cx,R,cause){
     try{await sb('feedback',{complaint_id:cx.id,cause:c||null,kind,message:m,player:pid()});close();toast('Note sent. Thank you.')}
     catch(e){b.disabled=false;b.textContent='Send note';E.hidden=false;E.textContent="Couldn't send it. Check your connection and try again."}};
   setTimeout(()=>d.querySelector(cause?'#fbM':'#fbC').focus(),50)}
-function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),Math.max(2200,t.length*60))}
 const now=new Date(), DAYN=Math.floor(Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(2026,10,30))/864e5)/7)+1, WK='w'+DAYN, SBDAY=1000+DAYN;
 const weekSet=w=>SCHED[(w-1)%SCHED.length].map(id=>DATA.find(d=>d.id===id)).filter(Boolean);
 /* complaints a player may study: past weeks, plus this week once it is finished, so nobody can read ahead */
@@ -1084,7 +1084,7 @@ function authBox(mode,after){
   const d=document.createElement('div');d.className='fbov';
   const draw=()=>{d.innerHTML=`<div class="fbp" role="dialog" aria-modal="true" aria-labelledby="auT"><div class="fbk" style="margin-bottom:10px"><button type="button" data-m="up" class="${mode==='up'?'on':''}">Create account</button><button type="button" data-m="in" class="${mode==='in'?'on':''}">Sign in</button></div>
    <h2 id="auT">${mode==='up'?'Make a free account':mode==='in'?'Welcome back':'Reset your password'}</h2>
-   <p class="sub">${mode==='up'?'Optional. An account saves your logbook, streak and career rank and shows your progress over time, on any device. Your email is only used to reset your password.':mode==='in'?'Use your username (or email) and password.':'Enter the email on your account and we\'ll send a reset link.'}</p>
+   <p class="sub">${mode==='up'?'Optional. An account saves your logbook, streak and career rank and shows your progress over time, on any device. Your email is only used to reset your password.':mode==='in'?'Use your username (or email) and password.':'Enter the email on your account and we\'ll send a reset link from "Wide Net". It often lands in spam or junk, so check there if you don\'t see it in a minute.'}</p>
    ${mode!=='forgot'?`<label class="k" for="auU" style="display:block;margin-top:10px">${mode==='up'?'Username (3 to 20 letters, numbers or _)':'Username or email'}</label><input id="auU" autocomplete="username" maxlength="${mode==='up'?20:120}" autocapitalize="off" spellcheck="false">`:''}
    ${mode!=='in'?`<label class="k" for="auE" style="display:block;margin-top:10px">Email</label><input id="auE" type="email" autocomplete="email" maxlength="120">`:''}
    ${mode!=='forgot'?`<label class="k" for="auP" style="display:block;margin-top:10px">Password (8+ characters)</label><input id="auP" type="password" autocomplete="${mode==='up'?'new-password':'current-password'}" maxlength="72">`:''}
@@ -1109,7 +1109,7 @@ function authBox(mode,after){
           saveSess(j,u.includes('@')?'':u);await pullState();d.remove();acctChip();toast('Signed in. Your progress is synced.');if(RS.on()&&!RS.asked())researchCard(after||home);else(after||home)()}
         else{if(!/^\S+@\S+\.\S+$/.test(e))throw new Error('Enter the email on your account.');
           await authFetch(SB+'/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify({email:e})});
-          d.remove();toast('If that email has an account, a reset link is on its way.')}
+          d.remove();toast('If that email has an account, a reset link is on its way. Check your spam or junk folder too.')}
       }catch(x){err(/rate limit/i.test(x.message)?'Too many tries. Wait a few minutes and try again.':/already registered|already been registered/i.test(x.message)?'That email already has an account. Sign in instead.':x.message);go.disabled=false}}};
   draw();document.body.appendChild(d);d.onclick=e=>{if(e.target===d)d.remove()};d.addEventListener('keydown',e=>{if(e.key==='Escape')d.remove()});setTimeout(()=>{const f=d.querySelector('input');if(f)f.focus()},50)}
 /* a password-reset link lands here with a one-time session in the URL hash */
